@@ -134,3 +134,106 @@ backend/pgd/
 frontend/src/         views/, components/, charts.ts, theme.ts (validated colour palette)
 tests/                parsers on saved fixtures, DST days, leakage, store, metrics
 ```
+
+## Experience and lessons learned
+
+### Tools
+
+The whole project was built with one coding agent, **Claude Code** (Anthropic's CLI):
+Claude Opus 5.5 for the application, Claude Fable 5.2 for the repository, CI and deployment.
+No other copilot was used. The parts of it that mattered:
+
+- **Plan mode.** Before writing code the agent asked three questions: is there an ENTSO-E
+  token yet, which stack, and how wide the forecaster should be.
+- **A design canvas.** It drew four dashboard layouts (control room, analyst grid, plain
+  language, daily briefing) and I picked one.
+- **Its data-visualisation skill**, for the colour palette and chart rules.
+- **Headless Chrome.** The agent took screenshots of every view, in light and dark mode,
+  and corrected what it saw.
+
+The agent wrote the code, the tests, this README and the commit history. The commits are
+split into logical steps and were made under my git identity at my request.
+
+### Key prompts
+
+The prompts were short. The detail came from the agent's questions and from what it found
+in the data.
+
+| Prompt | What it produced |
+|---|---|
+| The assignment text, unchanged: "European power grid dashboard with forecasting. Show the generation mix, cross-border flows and day-ahead prices for Hungary and its neighbours. Train a 24-hour load forecaster and compare it with the TSO's own forecast." | A plan, then the store, the source clients, the forecaster, the backtest and a first frontend. My answers to its questions: no token yet, FastAPI + React, a Hungary-only gradient-boosting model. |
+| "tervezzük meg a frontendet" (let's design the frontend), then "generálj 4 féle egyedi dizájnt" (generate 4 distinct designs) | Four mock-ups. I answered "B" (analyst grid) and that one was implemented. |
+| "ezt most hol hostoljuk?" (where do we host this now?) | Hosting options. I chose to run it locally first, which became the launchd service. |
+| "csinálj egy térképet az energia áramlásáról a határon keresztül a különböző irányokba" (make a map of the energy flowing across the border in each direction) | The flow map in the Flows view. Label placement took three rounds. |
+| "ez kész van? van még bármi hátra?" (is this done? is anything left?), with the hand-in requirements pasted in | A gap list: no repository, no deployment, no section like this one. It also found that moving the project folder had broken the local service. |
+| "deploy github pagesre" (deploy to GitHub Pages) | The static export, the GitHub Actions workflow and the live site. |
+
+### What went wrong
+
+None of these showed up by reading the code. Each was found by running it and looking at
+the output.
+
+Data:
+
+- **Units and names.** Ukraine's price arrives in UAH and was first stored as EUR.
+  entsoe-py returns two spellings of run-of-river hydro, which counted it twice, and empty
+  consumption columns for Austria; about 15,000 rows were removed and fetched again.
+- **Zeros that mean "not published yet".** Energy-Charts reports 0 for borders it has no
+  value for in the newest quarter-hour. Those quarter-hours are now stored as missing.
+- **Timestamps.** pandas 3 can hold timestamps in microseconds where the code expected
+  another unit, so the API sent wrong epoch values. A test guards it now.
+- **A hung refresh.** One stalled ENTSO-E connection held the ingest lock for over 30
+  minutes. The client now has a 90-second timeout.
+- **Invented numbers in the mock-ups.** The first design boards showed figures that did not
+  come from the data. They were corrected on the canvas.
+
+Model:
+
+- **"We beat MAVIR" was misleading.** The model's MAPE is lower than that of MAVIR's
+  published forecast, but that forecast sits about 170 MW below the actual series. Once the
+  trailing error is removed, MAVIR is better (3.05% against 3.54%). That benchmark was added
+  for this reason.
+- **Midday.** Between 08:00 and 15:00 the model is worse even than MAVIR's unadjusted
+  forecast, with a mean absolute error near 300 MW at noon. Rooftop solar is the suspected
+  cause; this was not investigated further.
+- **Slow backtest.** LightGBM with default threading spent over 20 minutes of system time
+  in the backtest. Capping it at four threads brought the run down to about two minutes.
+
+Deployment:
+
+- **It passed on the Mac and failed on Linux.** entsoe-py uses the zone name `Europe/Kiev`,
+  which Ubuntu's time-zone database no longer ships. GitHub's job logs need a login, so the
+  agent pushed a temporary branch that printed the pytest output as an annotation.
+- **Pages refused the deployment.** Pushing a `gh-pages` branch switched Pages on with that
+  branch as the only allowed source, so the deploy action on `main` was rejected. The
+  workflow pushes to `gh-pages` instead.
+- **A token that could have leaked.** ENTSO-E request URLs carry the token and connection
+  errors quote the URL. Error text went into the status file, which the static site
+  publishes. The token is now redacted and the published status keeps only the error type.
+- **Moving the project folder** broke the virtual environment and the local service, both
+  of which had the old path written into them.
+
+### What I did by hand
+
+- Registered for the ENTSO-E token and handed it to the agent. It lives in the gitignored
+  `.env`.
+- Made the decisions: scope of the model, design direction, where to host, which repository.
+- Created the GitHub repository and reinstalled the local service after moving the folder.
+
+I did not edit the code by hand. Corrections went through the agent, either from my
+prompts or from its own checks.
+
+### Lessons
+
+- **Short prompts work when the agent asks first and checks afterwards.** Where it did not
+  check against the data, in the design mock-ups, wrong numbers got in.
+- **Most defects were in the data, not in the code:** units, naming, zeros standing for
+  missing values, time zones. Comparing two sources for the same quantity (MAVIR against
+  ENTSO-E, ENTSO-E against Energy-Charts) found most of them.
+- **A benchmark needs the same scrutiny as the model.** Without the bias-corrected MAVIR row
+  the result table would claim a win that is not there.
+- **The leakage test is what makes the backtest defensible.** It changes every load value
+  after the cutoff and checks that the features stay the same.
+- **Test where it will run.** A green test suite on macOS said nothing about Linux.
+- **Publishing changes the requirements.** Error messages, licences and a personal token
+  did not matter on localhost and all three did once the site was public.
