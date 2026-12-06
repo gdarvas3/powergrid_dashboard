@@ -66,6 +66,12 @@ def read_status() -> dict:
         return {}
 
 
+def _redact(msg: str) -> str:
+    """ENTSO-E request URLs carry the token, and connection errors quote the URL."""
+    token = config.entsoe_token()
+    return msg.replace(token, "***") if token else msg
+
+
 def _run(job: str, fn) -> int:
     try:
         rows = fn()
@@ -77,9 +83,10 @@ def _run(job: str, fn) -> int:
         log.info("%-28s no data published (%s)", job, e)
         return 0
     except Exception as e:  # noqa: BLE001 - keep other jobs running
-        _record(job, False, error=f"{type(e).__name__}: {e}")
-        log.error("%-28s FAILED: %s", job, e)
-        log.debug(traceback.format_exc())
+        msg = _redact(str(e))
+        _record(job, False, error=f"{type(e).__name__}: {msg}")
+        log.error("%-28s FAILED: %s", job, msg)
+        log.debug(_redact(traceback.format_exc()))
         return 0
 
 
