@@ -63,10 +63,15 @@ def backtest(
 
 
 @app.command()
-def forecast() -> None:
+def forecast(
+    if_due: bool = typer.Option(False, "--if-due", help="Only after 10:00 Budapest time, and only if tomorrow has no forecast yet"),
+) -> None:
     """Forecast tomorrow's Hungarian load and store it."""
     from . import model
 
+    if if_due:
+        typer.echo("Forecast issued" if model.forecast_if_due() else "No forecast due")
+        return
     fc = model.forecast_tomorrow()
     typer.echo(f"Stored {len(fc)} quarter-hours for {fc.index[0]:%Y-%m-%d} (local); peak {fc.max():.0f} MW, min {fc.min():.0f} MW")
 

@@ -54,13 +54,7 @@ def _refresh_due() -> bool:
 def _issue_forecast_if_due() -> None:
     from .. import model
 
-    now_local = pd.Timestamp.now(tz=config.LOCAL_TZ)
-    if now_local.hour < 10:
-        return
-    tomorrow = (now_local + pd.Timedelta(days=1)).normalize()
-    have = store.read("model_forecasts", zones=["HU"], start=tomorrow.tz_convert("UTC"), end=(tomorrow + pd.Timedelta(days=1)).tz_convert("UTC"))
-    if have.empty:
-        model.forecast_tomorrow()
+    model.forecast_if_due()
 
 
 async def _refresh_loop() -> None:

@@ -82,3 +82,16 @@ def forecast_tomorrow(now: pd.Timestamp | None = None, store_result: bool = True
     log.info("forecast for %s issued %s on %d training rows", target, issue, len(X))
     fc.index = fc.index.tz_convert(config.LOCAL_TZ)
     return fc
+
+
+def forecast_if_due() -> bool:
+    """Issue tomorrow's forecast once it is past 10:00 local time and none is stored yet."""
+    now_local = pd.Timestamp.now(tz=config.LOCAL_TZ)
+    if now_local.hour < 10:
+        return False
+    tomorrow = (now_local + pd.Timedelta(days=1)).normalize()
+    have = store.read("model_forecasts", zones=["HU"], start=tomorrow.tz_convert("UTC"), end=(tomorrow + pd.Timedelta(days=1)).tz_convert("UTC"))
+    if not have.empty:
+        return False
+    forecast_tomorrow()
+    return True
