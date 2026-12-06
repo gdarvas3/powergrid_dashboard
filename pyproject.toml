@@ -16,6 +16,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",
     "typer>=0.29.3",
+    "tzdata>=2026.6",  # entsoe-py uses Europe/Kiev, which Ubuntu's system zoneinfo no longer ships
     "uvicorn[standard]>=0.55.0",
 ]
 
