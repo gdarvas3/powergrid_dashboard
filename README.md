@@ -40,7 +40,7 @@ After changing backend code, run `make install-service` again to restart it.
 
 Pages serves files only, so the public site runs without the backend. `make static` builds
 the frontend with `VITE_STATIC_DATA=1` and `pgd export-static` writes every API response the
-page can ask for (each endpoint, preset window and zone) to `frontend/dist/data/*.json`.
+page can ask for (each endpoint, preset window and zone) to `frontend/dist-static/data/*.json`.
 The custom date range is hidden in this build because only the preset windows exist as files.
 
 `.github/workflows/pages.yml` runs on every push to `main` and once an hour: it fetches the

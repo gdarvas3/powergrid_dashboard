@@ -13,6 +13,7 @@ load_dotenv(ROOT / ".env")
 
 DATA_DIR = Path(os.environ.get("PGD_DATA_DIR") or ROOT / "data")
 FRONTEND_DIST = ROOT / "frontend" / "dist"
+STATIC_DIST = ROOT / "frontend" / "dist-static"  # backend-free build, see static_export.py
 LOCAL_TZ = "Europe/Budapest"
 
 

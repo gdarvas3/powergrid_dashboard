@@ -87,12 +87,12 @@ def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> No
 
 @app.command("export-static")
 def export_static(
-    out: Path = typer.Argument(None, help="Output directory (default: frontend/dist/data)"),
+    out: Path = typer.Argument(None, help="Output directory (default: frontend/dist-static/data)"),
 ) -> None:
     """Write the API responses the frontend needs as JSON files, for hosting without a backend."""
     from . import config, static_export
 
-    out = out or config.FRONTEND_DIST / "data"
+    out = out or config.STATIC_DIST / "data"
     n, size = static_export.run(out)
     typer.echo(f"{n} files, {size / 1e6:.1f} MB in {out}")
 

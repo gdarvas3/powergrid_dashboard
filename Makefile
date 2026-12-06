@@ -34,7 +34,7 @@ dev:               ## API on :8000, Vite dev server on :5173 (proxies /api)
 serve: frontend    ## build the frontend and serve everything on :8000
 	uv run pgd serve
 
-static:            ## backend-free site in frontend/dist, as deployed to GitHub Pages
+static:            ## backend-free site in frontend/dist-static, as deployed to GitHub Pages
 	cd frontend && VITE_STATIC_DATA=1 npm run build
 	uv run pgd export-static
 
