@@ -1,0 +1,93 @@
+name: Refresh data and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: Refetch every dataset since this date (YYYY-MM-DD) instead of the last three days
+        required: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Optional. Without it prices, generation and flows come from Energy-Charts.
+      ENTSOE_API_TOKEN: ${{ secrets.ENTSOE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --frozen
+      - run: npm ci
+        working-directory: frontend
+      - name: Test
+        if: github.event_name == 'push'
+        run: uv run pytest -q
+
+      # The Parquet store lives in the Actions cache: each run restores the newest copy and saves a new one.
+      - name: Restore the data store
+        id: store
+        uses: actions/cache/restore@v6
+        with:
+          path: data
+          key: store-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: store-
+      - name: Start from the snapshot on the data branch
+        if: steps.store.outputs.cache-matched-key == ''
+        run: |
+          git fetch --depth 1 origin data
+          mkdir -p data
+          git archive FETCH_HEAD | tar -x -C data
+          # Refetch from three days before the snapshot was taken.
+          echo "SEED_SINCE=$(date -u -d "@$(( $(git log -1 --format=%ct FETCH_HEAD) - 259200 ))" +%F)" >> "$GITHUB_ENV"
+      - name: Fetch new data
+        env:
+          INPUT_SINCE: ${{ inputs.since }}
+        run: |
+          since="${INPUT_SINCE:-${SEED_SINCE:-}}"
+          uv run pgd ingest ${since:+--since "$since"}
+      - name: Issue tomorrow's forecast if it is due
+        continue-on-error: true
+        run: uv run pgd forecast --if-due
+      - name: Save the data store
+        uses: actions/cache/save@v6
+        with:
+          path: data
+          key: store-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build the static site
+        run: make static
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

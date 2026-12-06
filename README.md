@@ -4,6 +4,8 @@ Generation mix, cross-border flows and day-ahead prices for Hungary and its seve
 neighbours (AT, SK, UA, RO, RS, HR, SI), plus a day-ahead Hungarian load forecaster
 scored against MAVIR's own forecast.
 
+**Live: https://gdarvas3.github.io/powergrid_dashboard/** (refreshed hourly by GitHub Actions)
+
 - Backend: Python 3.12, FastAPI, Parquet + DuckDB, LightGBM (`backend/pgd`)
 - Frontend: React + TypeScript + ECharts, built with Vite (`frontend/`)
 
@@ -34,8 +36,26 @@ Logs go to `~/Library/Logs/pgd-dashboard.log`. While the Mac sleeps nothing refr
 the next refresh after waking fetches the last three days, so short gaps fill themselves.
 After changing backend code, run `make install-service` again to restart it.
 
-Not suitable for public hosting as is: the Open-Meteo free tier is non-commercial,
-MAVIR's reuse terms are unknown, and the ENTSO-E token is personal.
+### GitHub Pages
+
+Pages serves files only, so the public site runs without the backend. `make static` builds
+the frontend with `VITE_STATIC_DATA=1` and `pgd export-static` writes every API response the
+page can ask for (each endpoint, preset window and zone) to `frontend/dist/data/*.json`.
+The custom date range is hidden in this build because only the preset windows exist as files.
+
+`.github/workflows/pages.yml` runs on every push to `main` and once an hour: it fetches the
+last three days, issues tomorrow's forecast once it is past 10:00 Budapest time, builds the
+static site and deploys it. The Parquet store is kept in the Actions cache between runs. If
+the cache is empty, the run starts from the snapshot on the `data` branch and refetches
+everything since three days before that snapshot.
+
+One-time setup: in the repository settings set Pages → Source to "GitHub Actions". Adding
+`ENTSOE_API_TOKEN` as a repository secret is optional; without it the workflow uses
+Energy-Charts, which is faster but see the licence note below. To fill a longer gap, run the
+workflow by hand with the `since` input.
+
+The public site is a non-commercial coursework demo. Open-Meteo's free tier allows that;
+MAVIR's reuse terms are unknown.
 
 ## Data sources
 
@@ -61,8 +81,9 @@ Things to know:
   generation or load; Ukraine's price is published under UA_IPS in UAH. Serbian data and
   the UA/RS borders are hourly.
 - **Licences.** Energy-Charts data is CC BY 4.0, except day-ahead prices outside HU/AT/SI,
-  which are for private and internal use only. Open-Meteo's free tier is non-commercial.
-  MAVIR's reuse terms were not found. Check all three before publishing anything.
+  which are for private and internal use only: with no ENTSO-E token the public site would
+  show those prices from Energy-Charts. Open-Meteo's free tier is non-commercial. MAVIR's
+  reuse terms were not found.
 
 ## The forecaster
 
@@ -93,8 +114,10 @@ than ours.
 pgd ingest [--backfill] [--since YYYY-MM-DD] [--dataset load|weather|prices|generation|flows]
 pgd status            # rows and freshness per dataset and zone, failing sources
 pgd backtest          # writes data/backtest/{predictions.parquet,metrics.json}
-pgd forecast          # forecasts tomorrow, stores it (the first forecast issued for a day is kept)
+pgd forecast          # forecasts tomorrow, stores it (the first forecast issued for a day is kept);
+                      # --if-due: only after 10:00 Budapest time and only if none is stored yet
 pgd serve             # API + built frontend
+pgd export-static     # API responses as JSON files for the backend-free build
 pgd check-entsoe      # smoke test for the ENTSO-E token
 ```
 
@@ -107,6 +130,7 @@ backend/pgd/
   ingest.py           backfill + refresh, source priority, per-job status
   features.py  model.py  backtest.py
   api/main.py         JSON endpoints + static frontend
+  static_export.py    the same responses as files, for GitHub Pages
 frontend/src/         views/, components/, charts.ts, theme.ts (validated colour palette)
 tests/                parsers on saved fixtures, DST days, leakage, store, metrics
 ```
