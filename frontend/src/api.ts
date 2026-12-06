@@ -75,6 +75,21 @@ export function qs(params: Record<string, string | undefined>): string {
   return s ? `?${s}` : "";
 }
 
+/** Static build (GitHub Pages): there is no backend, `pgd export-static` has written every response to data/*.json. */
+export const IS_STATIC = import.meta.env.VITE_STATIC_DATA === "1";
+
+/** File for an API URL; names are built the same way in backend/pgd/static_export.py. */
+export function staticPath(url: string): string {
+  const u = new URL(url, "http://localhost");
+  const p = u.searchParams;
+  const parts = [u.pathname.replace(/^\/api\//, "").replaceAll("/", "-")];
+  const [start, end] = [p.get("start"), p.get("end")];
+  // Preset windows run from N days back to tomorrow, so the span identifies the window.
+  if (start && end) parts.push(`${Math.round((Date.parse(end) - Date.parse(start)) / 86400e3) - 1}d`);
+  for (const k of ["zone", "zones", "res"]) if (p.get(k)) parts.push(p.get(k)!);
+  return `${import.meta.env.BASE_URL}data/${parts.join(".")}.json`;
+}
+
 /** Fetch JSON; keeps the previous data while refetching (no skeleton flash). */
 export function useApi<T>(url: string | null): { data: T | null; error: string | null; loading: boolean } {
   const [data, setData] = useState<T | null>(null);
@@ -84,7 +99,7 @@ export function useApi<T>(url: string | null): { data: T | null; error: string |
     if (!url) return;
     const ctrl = new AbortController();
     setLoading(true);
-    fetch(url, { signal: ctrl.signal })
+    fetch(IS_STATIC ? staticPath(url) : url, { signal: ctrl.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `HTTP ${r.status}`);
         return r.json();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { todayLocal, useApi, type Range, type Status } from "./api";
+import { IS_STATIC, todayLocal, useApi, type Range, type Status } from "./api";
 import { useTheme } from "./theme";
 import { Overview } from "./views/Overview";
 import { Generation } from "./views/Generation";
@@ -89,7 +89,7 @@ export default function App() {
                   {w.label}
                 </option>
               ))}
-              <option value="custom">Custom…</option>
+              {!IS_STATIC && <option value="custom">Custom…</option>}
             </select>
           </label>
           {win === "custom" && (
