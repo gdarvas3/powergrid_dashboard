@@ -45,17 +45,17 @@ The custom date range is hidden in this build because only the preset windows ex
 
 `.github/workflows/pages.yml` runs on every push to `main` and once an hour: it fetches the
 last three days, issues tomorrow's forecast once it is past 10:00 Budapest time, builds the
-static site and deploys it. The Parquet store is kept in the Actions cache between runs. If
-the cache is empty, the run starts from the snapshot on the `data` branch and refetches
-everything since three days before that snapshot.
+static site and force-pushes it as a single commit to the `gh-pages` branch, which Pages
+serves. The Parquet store is kept in the Actions cache between runs. If the cache is empty,
+the run starts from the snapshot on the `data` branch and refetches everything since three
+days before that snapshot.
 
-One-time setup: in the repository settings set Pages → Source to "GitHub Actions". Adding
-`ENTSOE_API_TOKEN` as a repository secret is optional; without it the workflow uses
+Adding `ENTSOE_API_TOKEN` as a repository secret is optional; without it the workflow uses
 Energy-Charts, which is faster but see the licence note below. To fill a longer gap, run the
 workflow by hand with the `since` input.
 
-The public site is a non-commercial coursework demo. Open-Meteo's free tier allows that;
-MAVIR's reuse terms are unknown.
+The public site is a non-commercial coursework demo, which is what Open-Meteo's free tier
+is for. MAVIR's reuse terms are unknown.
 
 ## Data sources
 
