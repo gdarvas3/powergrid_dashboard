@@ -44,3 +44,25 @@ def test_hourly_series_spread_over_quarter_hours(tmp_store, monkeypatch):
     assert sum(v is not None for v in rs["values"]) == 96
     assert "UA" not in {s["name"] for s in d["series"]}
     assert d["other_currency"] == {"UA": "UAH/MWh"}
+
+
+def test_static_export_matches_the_api_and_hides_error_text(tmp_store, tmp_path, monkeypatch):
+    import json
+
+    from pgd import config, static_export
+
+    today = pd.Timestamp.now(tz=config.LOCAL_TZ).normalize()
+    store.upsert("load", _rows("actual", "HU", today.tz_convert("UTC") - pd.Timedelta(days=2), 96, "15min", 5000.0))
+    (tmp_store / "ingest_status.json").write_text(json.dumps({"prices:RO": {"error": "ConnectionError: /api?securityToken=secret"}}))
+    out = tmp_path / "site"
+    n, _ = static_export.run(out)
+    assert n == len(list(out.glob("*.json")))
+
+    rng = {"start": (today - pd.Timedelta(days=7)).date().isoformat(), "end": (today + pd.Timedelta(days=1)).date().isoformat()}
+    api = _client(monkeypatch).get("/api/load", params=rng).json()
+    assert json.loads((out / "load.7d.json").read_text()) == api
+    assert sum(v is not None for v in api["series"][0]["values"]) == 96
+    # one file per request the frontend makes: see the useApi() calls in frontend/src
+    for name in ["overview", "status", "flows.0d", "flows.30d.h", "prices.90d", "prices.365d.h", "prices.7d.UA.h", "generation.7d.SK", "generation.0d.HU.h"]:
+        assert (out / f"{name}.json").exists(), name
+    assert "secret" not in (out / "status.json").read_text()

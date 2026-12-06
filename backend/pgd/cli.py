@@ -1,9 +1,10 @@
-"""Command line: pgd ingest | status | backtest | forecast | serve | check-entsoe"""
+"""Command line: pgd ingest | status | backtest | forecast | serve | export-static | check-entsoe"""
 
 from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 import typer
 
@@ -82,6 +83,18 @@ def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> No
     import uvicorn
 
     uvicorn.run("pgd.api.main:app", host=host, port=port, reload=reload)
+
+
+@app.command("export-static")
+def export_static(
+    out: Path = typer.Argument(None, help="Output directory (default: frontend/dist/data)"),
+) -> None:
+    """Write the API responses the frontend needs as JSON files, for hosting without a backend."""
+    from . import config, static_export
+
+    out = out or config.FRONTEND_DIST / "data"
+    n, size = static_export.run(out)
+    typer.echo(f"{n} files, {size / 1e6:.1f} MB in {out}")
 
 
 @app.command("check-entsoe")
