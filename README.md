@@ -4,7 +4,7 @@ Generation mix, cross-border flows and day-ahead prices for Hungary and its seve
 neighbours (AT, SK, UA, RO, RS, HR, SI), plus a day-ahead Hungarian load forecaster
 scored against MAVIR's own forecast.
 
-**Live: https://gdarvas3.github.io/powergrid_dashboard/** (refreshed hourly by GitHub Actions)
+**Live: https://gdarvas3.github.io/powergrid_dashboard/** (a static snapshot, rebuilt by a scheduled GitHub Actions job)
 
 - Backend: Python 3.12, FastAPI, Parquet + DuckDB, LightGBM (`backend/pgd`)
 - Frontend: React + TypeScript + ECharts, built with Vite (`frontend/`)
@@ -31,12 +31,18 @@ the frontend with `VITE_STATIC_DATA=1` and `pgd export-static` writes every API 
 page can ask for (each endpoint, preset window and zone) to `frontend/dist-static/data/*.json`.
 The custom date range is hidden in this build because only the preset windows exist as files.
 
-`.github/workflows/pages.yml` runs on every push to `main` and once an hour: it fetches the
+`.github/workflows/pages.yml` runs on every push to `main` and on a schedule: it fetches the
 last three days, issues tomorrow's forecast once it is past 10:00 Budapest time, builds the
 static site and force-pushes it as a single commit to the `gh-pages` branch, which Pages
 serves. The Parquet store is kept in the Actions cache between runs. If the cache is empty,
 the run starts from the snapshot on the `data` branch and refetches everything since three
 days before that snapshot.
+
+The public site is therefore a snapshot, as old as the last run. GitHub starts scheduled
+runs on a best-effort basis: with one slot an hour, only two runs started in the first 25
+hours. The schedule now asks three times an hour (minutes 7, 27 and 47), which makes a
+refresh more likely but does not guarantee one. The "Run workflow" button on the Actions
+tab refreshes the site on demand.
 
 Adding `ENTSOE_API_TOKEN` as a repository secret is optional; without it the workflow uses
 Energy-Charts, which is faster but see the licence note below. To fill a longer gap, run the
